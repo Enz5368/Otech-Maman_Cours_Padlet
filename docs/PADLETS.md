@@ -6,7 +6,7 @@ Les professeurs retrouvent leurs murs dans **Padlets**, depuis l’accueil, ou a
 
 **Ajouter un fichier** permet d’importer les documents, images, MP3 et MP4. Les lecteurs intégrés permettent leur consultation directement dans le mur, côté professeur et côté élève. La limite est de 250 Mo par fichier, dans le quota de stockage du compte. **Ajouter un lien** affiche la page ou la vidéo dans le Padlet ; certains sites interdisent l’intégration et restent accessibles par le bouton d’ouverture dans un nouvel onglet.
 
-1. Donner un titre, choisir un lien, un fil vertical ou un mur horizontal et l’accès avec ou sans mot de passe.
+1. Donner un titre, choisir un lien, une disposition et l’accès avec ou sans mot de passe.
 2. Ajouter des fichiers ou des liens, avec un titre, une description et une consigne facultatives. Un Word importé peut être modifié dans l’éditeur existant, avec enregistrement manuel.
 3. Cliquer sur **Publier**, puis **Partager** pour copier le lien. Un brouillon ou un mur archivé est inaccessible aux visiteurs.
 4. Déplacer les cartes avec Avant/Après ou par glisser-déposer. Masquer une carte la retire immédiatement du mur public. Les cartes supprimées passent dans une corbeille et peuvent être restaurées ou supprimées définitivement.
@@ -16,6 +16,18 @@ Les quatre fonds reprennent les couleurs du cartable : papier, bordeaux, lagon e
 Les ressources importées avec **Ajouter un fichier**, y compris les anciennes, utilisent le lecteur adapté : image, vidéo, audio, Word ou PDF. **Voir le fichier** ouvre les textes, CSV, Markdown et JSON, un aperçu des PowerPoint et documents LibreOffice, ou la liste des éléments d’une archive ZIP. Le téléchargement reste facultatif. Les aperçus Office ne reproduisent pas toute la mise en page d’origine ; un PDF conserve le rendu exact. Limites du lecteur : 5 Mo pour le texte et 30 Mo pour Office/ZIP. Les formats sans lecteur affichent une explication sans lancer de téléchargement.
 
 Le lecteur PDF est hébergé avec le site, avec navigation par page, zoom et texte accessible. Il ne dépend pas du lecteur PDF du navigateur et conserve les contrôles d’accès du Padlet. Le navigateur ne lance aucun téléchargement lors de l’ouverture d’un aperçu. Les PDF chiffrés doivent être fournis sans mot de passe de fichier (le Padlet lui-même peut rester protégé).
+
+## Personnaliser le mur
+
+Le bouton **Personnaliser** ouvre un aperçu et cinq dispositions : **Mosaïque** (cartes de hauteurs variées), **Grille** (rangées alignées), **Colonnes** (rubriques nommées), **Fil vertical** et **Mur horizontal**. La grille et la mosaïque peuvent avoir de 1 à 6 colonnes ou un nombre automatique ; le téléphone affiche une colonne lisible.
+
+Les réglages incluent taille et espacement des cartes, police classique ou moderne, titres colorés, cartes blanches/pastels/sombres et coins arrondis ou droits. Chaque ressource peut aussi avoir sa propre couleur, depuis **Modifier**. Les fonds du cartable restent disponibles ; on peut choisir une couleur personnelle ou importer une photo PNG/JPEG/GIF/WebP de 8 Mo maximum, en couverture ou en motif, avec un voile réglable.
+
+En mode **Colonnes**, on nomme et réordonne les rubriques dans Personnaliser. Chaque ressource peut être déplacée par glisser-déposer ou affectée à une rubrique avec le champ **Colonne** dans Modifier. Retirer une rubrique déplace ses ressources dans la première colonne, sans les supprimer. La recherche filtre titres, textes, descriptions, consignes et noms de fichiers.
+
+L’aperçu n’enregistre rien. **Enregistrer l’apparence** applique les changements ; **Annuler** conserve le mur précédent. Les murs existants gardent leur disposition. Une duplication conserve les réglages, couleurs, rubriques et fond sans recopier les fichiers. Les photos de fond utilisent des routes contrôlées par le propriétaire ou le mot de passe du mur ; leur identifiant de fichier privé n’est pas exposé aux visiteurs.
+
+La migration additive `009_padlet_appearance.sql` ajoute le JSON `padlets.appearance`, ainsi que `padlet_posts.section_id` et `padlet_posts.color`. Routes complémentaires : `GET /api/v1/padlets/{id}/background` et `GET /api/v1/public/padlets/{slug}/background`, avec Range et sans cache. Les autres API de création, modification et duplication acceptent les nouvelles options.
 
 ## Données et droits
 

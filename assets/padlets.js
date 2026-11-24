@@ -4,6 +4,14 @@ window.Padlets = (() => {
   let board = null, publicSlug = null, drawVersion = 0, dragId = null;
   let pdfRendererPromise = null;
   const names = { text: 'Texte', image: 'Image', audio: 'Audio', video: 'Vidéo', docx: 'Word', pdf: 'PDF', link: 'Lien', file: 'Fichier' };
+  const layouts = [['masonry', 'Mosaïque'], ['grid', 'Grille'], ['columns', 'Colonnes'], ['vertical', 'Fil vertical'], ['horizontal', 'Mur horizontal']];
+  const cardColors = { sand: '#fff1c9', sky: '#d9f0fc', mint: '#dcf5df', rose: '#fce0e8', lilac: '#eee3fa' };
+  const defaults = () => ({ columns: 0, card_size: 'medium', spacing: 'comfortable', font: 'serif', card_theme: 'white',
+    card_corners: 'rounded', accent_color: '#751c32', title_color: '#4b1726', background_color: null,
+    background_file_id: null, background_fit: 'cover', background_overlay: 15,
+    sections: [{ id: 'section-1', title: 'Pour commencer' }, { id: 'section-2', title: 'À découvrir' }, { id: 'section-3', title: 'À vous de jouer' }] });
+  const appearanceOf = item => ({ ...defaults(), ...item.appearance });
+  const fold = value => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const api = (path, method = 'GET', body) => ServerAPI.request(path, {
     method, ...(body === undefined ? {} : { body: body instanceof FormData ? body : JSON.stringify(body) }),
   });
@@ -64,7 +72,7 @@ window.Padlets = (() => {
         const card = node('article', null, 'padlet-library-card'); card.dataset.background = item.background;
         card.append(node('span', item.is_archived ? 'Archivé' : item.is_published ? 'Publié' : 'Brouillon', 'padlet-status'),
           node('h3', item.title), node('p', item.description || 'Votre mur de ressources'),
-          node('p', `${item.layout === 'horizontal' ? 'Mur horizontal' : 'Fil vertical'} · ${item.visibility === 'password' ? 'Avec mot de passe' : 'Public avec lien'}`, 'small'));
+          node('p', `${layouts.find(([value]) => value === item.layout)?.[1] || 'Fil vertical'} · ${item.visibility === 'password' ? 'Avec mot de passe' : 'Public avec lien'}`, 'small'));
         card.append(row(button('Modifier', () => edit(item.id), 'btn primary'),
           button('Partager', () => share(item)), button('Dupliquer', trigger => busy(trigger, async () => {
             const duplicate = await api(`${base(item.id)}/duplicate`, 'POST'); await edit(duplicate.id);
@@ -85,7 +93,7 @@ window.Padlets = (() => {
   }
   function select(form, labelText, name, choices, value) {
     const label = node('label', null, 'padlet-field'); label.append(node('span', labelText));
-    const input = node('select'); input.name = name;
+    const input = node('select'); input.name = name; input.setAttribute('aria-label', labelText);
     for (const [val, title] of choices) { const option = node('option', title); option.value = val; input.append(option); }
     input.value = value; label.append(input); form.append(label); return input;
   }
@@ -95,13 +103,13 @@ window.Padlets = (() => {
     let dirty = false;
     form.addEventListener('input', () => { dirty = true; result.dataset.dirty = 'true'; });
     result.addEventListener('cancel', event => {
-      if (dirty && !confirm('Fermer sans enregistrer vos modifications ?')) event.preventDefault();
+      if ((dirty || result.dataset.dirty === 'true') && !confirm('Fermer sans enregistrer vos modifications ?')) event.preventDefault();
     });
     result.addEventListener('close', () => result.remove(), { once: true });
     document.body.append(result); result.showModal(); return { dialog: result, form };
   }
   function boardPayload(item, extra = {}) {
-    const keys = ['title', 'slug', 'description', 'layout', 'visibility', 'background', 'is_published', 'is_archived', 'lesson_id', 'revision'];
+    const keys = ['title', 'slug', 'description', 'layout', 'visibility', 'background', 'appearance', 'is_published', 'is_archived', 'lesson_id', 'revision'];
     return { ...Object.fromEntries(keys.map(key => [key, item[key]])), ...extra };
   }
   function settings(item = null, lessonId = null) {
@@ -115,7 +123,7 @@ window.Padlets = (() => {
     slug.addEventListener('input', () => { customSlug = true; });
     title.addEventListener('input', () => { if (!customSlug) slug.value = `${slugify(title.value).slice(0, 70) || 'padlet'}-${suffix}`; });
     field(ui.form, 'Description (facultatif)', 'description', item?.description, 'textarea', false, 5000);
-    select(ui.form, 'Défilement', 'layout', [['vertical', 'Fil vertical'], ['horizontal', 'Mur horizontal']], item?.layout || 'vertical');
+    select(ui.form, 'Disposition', 'layout', layouts, item?.layout || 'masonry');
     const visibility = select(ui.form, 'Accès des élèves', 'visibility', [['public', 'Public avec lien'], ['password', 'Protégé par mot de passe']], item?.visibility || 'public');
     const password = field(ui.form, item?.has_password ? 'Nouveau mot de passe (laisser vide pour conserver)' : 'Mot de passe (6 caractères minimum)', 'password', '', 'password', false, 128);
     password.minLength = 6; password.autocomplete = 'new-password';
@@ -138,6 +146,127 @@ window.Padlets = (() => {
       });
     });
   }
+  function customize(item) {
+    const ui = dialog('Personnaliser le Padlet'); ui.dialog.classList.add('padlet-appearance-dialog');
+    const savedPosition = position(), original = appearanceOf(item);
+    let layout = item.layout, sections = structuredClone(original.sections), imageId = original.background_file_id;
+    let localImage = null, originalImage = null, selectedFile = null, uploadedFile = null;
+    const imageRequest = new AbortController();
+    const split = node('div', null, 'padlet-appearance-split'), controls = node('div', null, 'padlet-appearance-controls');
+    const preview = node('aside', null, 'padlet-appearance-preview'); preview.setAttribute('aria-label', 'Aperçu du Padlet');
+    split.append(controls, preview); ui.form.append(split);
+    const picker = node('fieldset', null, 'padlet-layout-picker'); picker.append(node('legend', 'Disposition'));
+    const choices = node('div'); picker.append(choices); controls.append(picker);
+    for (const [value, label] of layouts) {
+      const choice = button(label, () => { layout = value; sync(); }); choice.dataset.layout = value;
+      const sketch = node('span', null, `padlet-layout-sketch ${value}`); sketch.setAttribute('aria-hidden', 'true');
+      for (let i = 0; i < 6; i++) sketch.append(node('i'));
+      choice.prepend(sketch); choices.append(choice);
+    }
+    const columns = select(controls, 'Nombre de colonnes', 'columns', [['0', 'Automatique'], ...[1, 2, 3, 4, 5, 6].map(n => [String(n), String(n)])], String(original.columns));
+    const size = select(controls, 'Taille des cartes', 'card_size', [['small', 'Petites'], ['medium', 'Moyennes'], ['large', 'Grandes']], original.card_size);
+    const spacing = select(controls, 'Espacement', 'spacing', [['compact', 'Serré'], ['comfortable', 'Confortable'], ['airy', 'Aéré']], original.spacing);
+    controls.append(node('h3', 'Fond du mur'));
+    const backgroundMode = select(controls, 'Type de fond', 'background_mode', [['preset', 'Fonds du cartable'], ['color', 'Ma couleur'], ['photo', 'Ma photo']], imageId ? 'photo' : original.background_color ? 'color' : 'preset');
+    const preset = select(controls, 'Fond du cartable', 'background', [['paper', 'Papier clair'], ['wine', 'Bordeaux'], ['sea', 'Bleu lagon'], ['sage', 'Vert sauge']], item.background);
+    const color = field(controls, 'Couleur du fond', 'background_color', original.background_color || '#e4e9ed', 'color');
+    const photo = field(controls, 'Importer ma photo de fond', 'background_image', '', 'file'); photo.removeAttribute('maxlength'); photo.accept = '.png,.jpg,.jpeg,.gif,.webp';
+    const photoNote = node('p', 'PNG, JPEG, GIF ou WebP, 8 Mo maximum. Votre photo reste protégée si le Padlet a un mot de passe.', 'small'); controls.append(photoNote);
+    const removePhoto = button('Retirer la photo', () => {
+      imageId = null; selectedFile = null; photo.value = ''; if (localImage) URL.revokeObjectURL(localImage); localImage = null;
+      backgroundMode.value = 'preset'; sync();
+    }); controls.append(removePhoto);
+    const fit = select(controls, 'Affichage de la photo', 'background_fit', [['cover', 'Remplir le mur'], ['tile', 'Répéter en motif']], original.background_fit);
+    const overlay = field(controls, 'Voile sur la photo (%)', 'background_overlay', String(original.background_overlay), 'range'); overlay.min = 0; overlay.max = 70;
+    controls.append(node('h3', 'Style des cartes'));
+    const theme = select(controls, 'Couleurs des cartes', 'card_theme', [['white', 'Blanches'], ['pastel', 'Pastels variés'], ['dark', 'Sombres']], original.card_theme);
+    const corners = select(controls, 'Coins des cartes', 'card_corners', [['rounded', 'Arrondis'], ['square', 'Droits']], original.card_corners);
+    const font = select(controls, 'Police', 'font', [['serif', 'Classique'], ['sans', 'Moderne']], original.font);
+    const accent = field(controls, 'Couleur des titres des cartes', 'accent_color', original.accent_color, 'color');
+    const titleColor = field(controls, 'Couleur du titre du mur', 'title_color', original.title_color, 'color');
+    const sectionEditor = node('section', null, 'padlet-section-editor'); sectionEditor.append(node('h3', 'Mes colonnes'));
+    const sectionRows = node('div'); sectionEditor.append(sectionRows);
+    const addSection = button('Ajouter une colonne', () => {
+      if (sections.length >= 8) return;
+      sections.push({ id: `section-${crypto.randomUUID().slice(0, 8)}`, title: 'Nouvelle colonne' }); drawSections(); sync();
+    });
+    sectionEditor.append(addSection, node('p', 'Jusqu’à 8 colonnes. Retirer une colonne replace ses cartes dans la première, sans les supprimer.', 'small')); controls.append(sectionEditor);
+    function drawSections() {
+      addSection.disabled = sections.length >= 8;
+      sectionRows.replaceChildren();
+      sections.forEach((section, index) => {
+        const line = node('div', null, 'padlet-section-row');
+        const input = field(line, `Nom de la colonne ${index + 1}`, `section_${section.id}`, section.title, 'text', true, 100);
+        input.addEventListener('input', () => { section.title = input.value; });
+        const up = button('↑', () => { [sections[index - 1], sections[index]] = [sections[index], sections[index - 1]]; drawSections(); sync(); });
+        up.setAttribute('aria-label', `Monter la colonne ${index + 1}`); up.disabled = index === 0;
+        const remove = button('Retirer', () => { sections.splice(index, 1); drawSections(); sync(); }); remove.disabled = sections.length === 1;
+        remove.setAttribute('aria-label', `Retirer la colonne ${index + 1}`); line.append(up, remove); sectionRows.append(line);
+      });
+    }
+    drawSections();
+    const error = node('p', '', 'padlet-error'); error.setAttribute('role', 'alert');
+    const save = node('button', 'Enregistrer l’apparence', 'btn primary'); save.type = 'submit';
+    ui.form.append(node('p', 'L’aperçu ne modifie pas votre mur. Enregistrez pour appliquer vos choix.', 'small'), error,
+      row(save, button('Annuler', () => ui.dialog.close())));
+    function draft() {
+      return { ...item, layout, background: preset.value,
+        background_url: null,
+        appearance: { columns: Number(columns.value), card_size: size.value, spacing: spacing.value, font: font.value,
+          card_theme: theme.value, card_corners: corners.value, accent_color: accent.value, title_color: titleColor.value,
+          background_color: backgroundMode.value === 'color' ? color.value : null,
+          background_file_id: backgroundMode.value === 'photo' ? imageId : null,
+          background_fit: fit.value, background_overlay: Number(overlay.value), sections: sections.map((section, index) => ({ ...section, title: section.title.trim() || `Colonne ${index + 1}` })) } };
+    }
+    function sync() {
+      ui.dialog.dataset.dirty = 'true';
+      choices.querySelectorAll('button').forEach(choice => choice.setAttribute('aria-pressed', String(choice.dataset.layout === layout)));
+      columns.parentElement.hidden = !['grid', 'masonry'].includes(layout); sectionEditor.hidden = layout !== 'columns';
+      sectionRows.querySelectorAll('input').forEach(input => { input.disabled = layout !== 'columns'; });
+      preset.parentElement.hidden = backgroundMode.value !== 'preset'; color.parentElement.hidden = backgroundMode.value !== 'color';
+      for (const element of [photo.parentElement, photoNote, removePhoto, fit.parentElement, overlay.parentElement]) element.hidden = backgroundMode.value !== 'photo';
+      const value = draft();
+      value.posts = item.posts.filter(post => !post.is_deleted).slice(0, 6);
+      if (!value.posts.length) value.posts = [
+        { id: 'preview-1', type: 'text', title: 'Vos documents, au même endroit', body: 'PDF, Word, images, audios et vidéos : chacun garde son lecteur.', color: 'default' },
+        { id: 'preview-2', type: 'text', title: 'Une consigne pour guider les élèves', body: 'Le titre et la description de vos ressources restent visibles.', color: 'default' },
+        { id: 'preview-3', type: 'text', title: 'Un mur à votre image', body: 'Choisissez la disposition et le fond qui conviennent à votre cours.', color: 'default' },
+      ];
+      preview.replaceChildren(node('p', 'Aperçu avant enregistrement', 'padlet-preview-label'), wallNode(value, true, { image: backgroundMode.value === 'photo' ? (localImage || (imageId ? originalImage : null)) : null, preview: true }));
+    }
+    controls.addEventListener('input', sync); controls.addEventListener('change', sync);
+    photo.addEventListener('change', () => {
+      error.textContent = ''; const file = photo.files[0];
+      if (!file) return;
+      if (file.size > 8 * 1024 * 1024 || !/\.(png|jpe?g|gif|webp)$/i.test(file.name)) {
+        error.textContent = 'Choisissez une image PNG, JPEG, GIF ou WebP de moins de 8 Mo.'; photo.value = ''; return;
+      }
+      selectedFile = file; if (localImage) URL.revokeObjectURL(localImage); localImage = URL.createObjectURL(file); sync();
+    });
+    ui.dialog.addEventListener('close', () => {
+      imageRequest.abort(); if (localImage) URL.revokeObjectURL(localImage); if (originalImage) URL.revokeObjectURL(originalImage);
+    }, { once: true });
+    ui.form.addEventListener('submit', async event => {
+      event.preventDefault(); error.textContent = '';
+      await busy(save, async () => {
+        try {
+          if (backgroundMode.value === 'photo' && selectedFile && selectedFile !== uploadedFile) {
+            save.textContent = 'Envoi de la photo…'; const result = await uploadFile(item.id, selectedFile); imageId = result.id; uploadedFile = selectedFile;
+          }
+          if (backgroundMode.value === 'photo' && !imageId) throw new Error('Choisissez votre photo de fond.');
+          const value = draft();
+          await api(base(item.id), 'PUT', boardPayload(item, { layout, background: value.background, appearance: value.appearance }));
+          ui.dialog.close(); await edit(item.id, savedPosition);
+        } catch (cause) { error.textContent = message(cause); }
+        finally { save.textContent = 'Enregistrer l’apparence'; }
+      });
+    });
+    sync(); delete ui.dialog.dataset.dirty;
+    if (item.background_url) fetch(safeUrl(item.background_url, true), { credentials: 'include', cache: 'no-store', signal: imageRequest.signal })
+      .then(response => { if (!response.ok) throw new Error('Photo indisponible'); return response.blob(); })
+      .then(blob => { if (ui.dialog.isConnected) { originalImage = URL.createObjectURL(blob); const dirty = ui.dialog.dataset.dirty; sync(); if (!dirty) delete ui.dialog.dataset.dirty; } })
+      .catch(() => {});
+  }
   async function edit(id, restore = null) {
     const version = ++drawVersion;
     const loaded = await api(base(id));
@@ -154,7 +283,7 @@ window.Padlets = (() => {
     const toolbar = node('section', null, 'padlet-editor-toolbar');
     const back = button('Tous mes Padlets', () => { history.replaceState(null, '', '/?view=padlets'); setView('padlets'); });
     toolbar.append(row(back, node('span', loaded.is_archived ? 'Archivé' : loaded.is_published ? 'Publié' : 'Brouillon', 'padlet-status')),
-      row(button('Réglages', () => settings(board)), button('Partager', () => share(board)),
+      row(button('Personnaliser', () => customize(board), 'btn primary'), button('Réglages', () => settings(board)), button('Partager', () => share(board)),
         button(loaded.is_published ? 'Dépublier' : 'Publier', trigger => busy(trigger, async () => {
           await api(base(id), 'PUT', boardPayload(board, { is_published: !board.is_published })); await refresh();
         }), 'btn primary'), button(loaded.is_archived ? 'Désarchiver' : 'Archiver', trigger => busy(trigger, async () => {
@@ -180,9 +309,13 @@ window.Padlets = (() => {
       }, 'btn danger')));
       content.append(trash);
     }
-    if (restore) { window.scrollTo(restore.x, restore.y); const lane = content.querySelector('.padlet-cards'); lane.scrollLeft = restore.left; }
+    if (restore) {
+      const search = content.querySelector('.padlet-search input');
+      if (search && restore.search) { search.value = restore.search; search.dispatchEvent(new Event('input')); }
+      window.scrollTo(restore.x, restore.y); const lane = content.querySelector('.padlet-cards'); lane.scrollLeft = restore.left;
+    }
   }
-  function position() { return { x: scrollX, y: scrollY, left: document.querySelector('.padlet-cards')?.scrollLeft || 0 }; }
+  function position() { return { x: scrollX, y: scrollY, left: document.querySelector('#content .padlet-cards')?.scrollLeft || 0, search: document.querySelector('#content .padlet-search input')?.value || '' }; }
   const refresh = () => edit(board.id, position());
   async function share(item) {
     const ui = dialog('Partager le Padlet');
@@ -196,16 +329,81 @@ window.Padlets = (() => {
     }), button('Ouvrir', () => { location.assign(link(item)); }), button('Fermer', () => ui.dialog.close())));
     ui.form.addEventListener('submit', e => e.preventDefault());
   }
-  function wallNode(item, publicView) {
+  function wallNode(item, publicView, options = {}) {
     const wall = node('section', null, 'padlet-wall'); wall.dataset.background = item.background;
+    const a = appearanceOf(item);
+    wall.dataset.font = a.font; wall.dataset.corners = a.card_corners; wall.dataset.spacing = a.spacing;
+    wall.style.setProperty('--padlet-card-width', ({ small: '230px', medium: '310px', large: '400px' })[a.card_size]);
+    wall.style.setProperty('--padlet-vertical-width', ({ small: '600px', medium: '850px', large: '1100px' })[a.card_size]);
+    wall.style.setProperty('--padlet-gap', ({ compact: '12px', comfortable: '22px', airy: '32px' })[a.spacing]);
+    wall.style.setProperty('--column-count', String(a.columns));
+    wall.style.setProperty('--padlet-accent', a.accent_color);
+    wall.style.setProperty('--padlet-title', item.background === 'wine' && a.title_color === '#4b1726' && !a.background_color ? '#fff5e6' : a.title_color);
+    if (a.background_color) {
+      wall.style.setProperty('--padlet-bg', a.background_color);
+      const rgb = a.background_color.match(/[0-9a-f]{2}/gi).map(value => parseInt(value, 16));
+      if (a.title_color === '#4b1726' && rgb[0] * .299 + rgb[1] * .587 + rgb[2] * .114 < 110) wall.style.setProperty('--padlet-title', '#fff5e6');
+    }
+    const image = options.image || safeUrl(item.background_url, true);
+    if (image) {
+      wall.classList.add('has-photo');
+      const opacity = a.background_overlay / 100;
+      wall.style.backgroundImage = `linear-gradient(rgba(255,255,255,${opacity}),rgba(255,255,255,${opacity})),url(${JSON.stringify(image)})`;
+      wall.style.backgroundSize = a.background_fit === 'tile' ? 'auto,240px auto' : 'cover';
+      wall.style.backgroundRepeat = a.background_fit === 'tile' ? 'repeat' : 'no-repeat';
+      wall.style.setProperty('--padlet-title', a.title_color);
+      const rgb = a.title_color.match(/[0-9a-f]{2}/gi).map(value => parseInt(value, 16));
+      wall.style.setProperty('--padlet-header-surface', rgb.reduce((sum, value) => sum + value, 0) > 420 ? '#201b22d9' : '#ffffffdf');
+    }
     const head = node('header', null, 'padlet-wall-head'); head.append(node('h1', item.title));
-    if (item.description) head.append(node('p', item.description)); wall.append(head);
-    if (item.layout === 'horizontal') wall.append(node('p', 'Faites défiler le mur vers la droite pour découvrir les ressources.', 'padlet-scroll-hint'));
+    if (item.description) head.append(node('p', item.description));
+    const top = node('div', null, 'padlet-wall-top'); top.append(head); wall.append(top);
+    if (['horizontal', 'columns'].includes(item.layout)) wall.append(node('p', 'Faites défiler le mur vers la droite pour découvrir les ressources.', 'padlet-scroll-hint'));
+    const searchLabel = node('label', null, 'padlet-search'); searchLabel.append(node('span', 'Rechercher dans ce Padlet'));
+    const search = node('input'); search.type = 'search'; search.placeholder = 'Titre, consigne, document…'; searchLabel.append(search);
+    if (!options.preview) top.append(searchLabel);
     const cards = node('div', null, `padlet-cards ${item.layout}`); cards.setAttribute('aria-label', 'Ressources du Padlet');
+    if (options.preview) cards.inert = true;
+    if (a.columns > 0) cards.dataset.columns = String(a.columns);
     cards.tabIndex = 0;
-    for (const post of item.posts.filter(post => !post.is_deleted)) cards.append(postCard(post, publicView));
-    if (!cards.children.length) cards.append(node('p', publicView ? 'Les ressources arrivent bientôt.' : 'Ajoutez votre première ressource avec les boutons ci-dessus.', 'padlet-state'));
-    wall.append(cards); return wall;
+    const posts = item.posts.filter(post => !post.is_deleted), lanes = new Map();
+    const sectionIds = new Set(a.sections.map(section => section.id));
+    const sectionFor = post => sectionIds.has(post.section_id) ? post.section_id : a.sections[0].id;
+    if (item.layout === 'columns') for (const section of a.sections) {
+      const column = node('section', null, 'padlet-column'); column.dataset.sectionId = section.id;
+      const count = posts.filter(post => sectionFor(post) === section.id).length;
+      column.append(row(node('h2', section.title), node('span', String(count), 'padlet-column-count')));
+      const lane = node('div', null, 'padlet-column-posts'); column.append(lane); lanes.set(section.id, lane); cards.append(column);
+      if (!publicView) {
+        column.addEventListener('dragover', event => { if (dragId) { event.preventDefault(); column.classList.add('padlet-drop-target'); } });
+        column.addEventListener('dragleave', event => { if (!column.contains(event.relatedTarget)) column.classList.remove('padlet-drop-target'); });
+        column.addEventListener('drop', event => {
+          event.preventDefault(); column.classList.remove('padlet-drop-target');
+          if (dragId) moveToSection(dragId, section.id).catch(error => toast(message(error))); dragId = null;
+        });
+      }
+    }
+    for (const [index, post] of posts.entries()) {
+      const card = postCard(post, publicView, options.preview);
+      card.dataset.sectionId = sectionFor(post);
+      card.dataset.search = fold([post.title, post.description, post.instruction, post.body, post.file_name].join(' '));
+      const color = cardColors[post.color] || (a.card_theme === 'pastel' ? Object.values(cardColors)[index % 5] : null);
+      const dark = a.card_theme === 'dark' && !color;
+      card.style.setProperty('--post-bg', color || (dark ? '#302c36' : '#fff'));
+      card.style.setProperty('--post-ink', dark ? '#fff9f5' : '#302226');
+      card.style.setProperty('--post-title', dark ? '#fff9f5' : a.accent_color);
+      card.style.setProperty('--post-muted', dark ? '#ded3d4' : '#72504b');
+      (lanes.get(card.dataset.sectionId) || (item.layout === 'columns' ? lanes.values().next().value : cards)).append(card);
+    }
+    if (!posts.length && item.layout !== 'columns') cards.append(node('p', publicView ? 'Les ressources arrivent bientôt.' : 'Ajoutez votre première ressource avec les boutons ci-dessus.', 'padlet-state'));
+    if (item.layout === 'columns') for (const lane of lanes.values()) if (!lane.children.length) lane.append(node('p', publicView ? 'Les ressources arrivent bientôt.' : 'Déposez une carte ici ou choisissez cette colonne en ajoutant une ressource.', 'padlet-column-empty'));
+    const empty = node('p', 'Aucune ressource ne correspond à votre recherche.', 'padlet-state'); empty.hidden = true;
+    search.addEventListener('input', () => {
+      const query = fold(search.value.trim()); let count = 0;
+      cards.querySelectorAll('.padlet-post').forEach(card => { card.hidden = !card.dataset.search.includes(query); if (!card.hidden) count++; });
+      empty.hidden = count > 0 || !query;
+    });
+    wall.append(cards, empty); return wall;
   }
   function resourceKind(post) {
     if (post.type !== 'file') return post.type;
@@ -238,7 +436,7 @@ window.Padlets = (() => {
     }
     return safe;
   }
-  function postCard(post, publicView) {
+  function postCard(post, publicView, preview = false) {
     const card = node('article', null, 'padlet-post'); card.dataset.postId = post.id;
     const kind = resourceKind(post);
     if (!publicView && !post.is_visible) card.classList.add('padlet-hidden');
@@ -252,11 +450,13 @@ window.Padlets = (() => {
       image.addEventListener('error', () => { image.replaceWith(node('p', 'Image indisponible. Rechargez la page.', 'padlet-error')); });
       card.append(image);
     } else if (['video', 'audio'].includes(kind) && source) {
-      const video = node(kind); video.controls = true; video.preload = 'metadata'; video.src = source;
+      const video = node(kind); video.controls = true; video.preload = preview ? 'none' : 'metadata'; video.src = source;
       video.setAttribute('aria-label', post.title); video.playsInline = true;
       video.append(node('p', 'Votre navigateur ne peut pas lire ce média. Utilisez Télécharger.'));
       video.addEventListener('error', () => card.append(node('p', 'Ce média ne peut pas être lu dans ce navigateur. Téléchargez-le pour le consulter.', 'padlet-error')));
       card.append(video);
+    } else if (preview && post.external_url) {
+      card.append(node('p', 'Ressource en ligne', 'padlet-preview-attachment'));
     } else if (post.type === 'video' && post.external_url) {
       const url = safeUrl(post.external_url);
       if (/^https:\/\/(www\.youtube-nocookie\.com\/embed\/[A-Za-z0-9_-]{11}|player\.vimeo\.com\/video\/[0-9]+)$/.test(url)) {
@@ -289,8 +489,13 @@ window.Padlets = (() => {
       card.draggable = true;
       card.addEventListener('dragstart', event => { dragId = post.id; event.dataTransfer.setData('text/plain', post.id); });
       card.addEventListener('dragover', event => { if (dragId) event.preventDefault(); });
-      card.addEventListener('dragend', () => { dragId = null; });
-      card.addEventListener('drop', event => { event.preventDefault(); if (dragId && dragId !== post.id) reorder(dragId, post.id).catch(error => toast(message(error))); dragId = null; });
+      card.addEventListener('dragend', () => { dragId = null; document.querySelectorAll('.padlet-drop-target').forEach(el => el.classList.remove('padlet-drop-target')); });
+      card.addEventListener('drop', event => {
+        event.preventDefault(); event.stopPropagation();
+        card.closest('.padlet-column')?.classList.remove('padlet-drop-target');
+        if (dragId && dragId !== post.id) (board.layout === 'columns' ? moveToSection(dragId, card.dataset.sectionId, post.id) : reorder(dragId, post.id)).catch(error => toast(message(error)));
+        dragId = null;
+      });
       const active = board.posts.filter(p => !p.is_deleted);
       const index = active.findIndex(p => p.id === post.id);
       const before = button('← Avant', () => reorder(post.id, active[index - 1]?.id)); before.disabled = index === 0;
@@ -306,7 +511,7 @@ window.Padlets = (() => {
     return card;
   }
   function postPayload(post, extra = {}) {
-    const keys = ['id', 'type', 'title', 'description', 'instruction', 'body', 'external_url', 'file_id', 'is_visible'];
+    const keys = ['id', 'type', 'title', 'description', 'instruction', 'body', 'external_url', 'file_id', 'is_visible', 'section_id', 'color'];
     return { ...Object.fromEntries(keys.map(key => [key, post[key]])), ...extra };
   }
   async function reorder(id, target) {
@@ -315,11 +520,22 @@ window.Padlets = (() => {
     const from = ids.indexOf(id), to = ids.indexOf(target); ids.splice(from, 1); ids.splice(to, 0, id);
     await api(`${base(board.id)}/order`, 'PUT', { ids }); await refresh();
   }
+  async function moveToSection(id, sectionId, target = null) {
+    const post = board.posts.find(item => item.id === id); if (!post) return;
+    if (post.section_id !== sectionId) await api(`${base(board.id)}/posts/${id}`, 'PUT', postPayload(post, { section_id: sectionId }));
+    const active = board.posts.filter(item => !item.is_deleted && item.id !== id), ids = active.map(item => item.id);
+    const last = active.filter(item => (item.section_id || appearanceOf(board).sections[0].id) === sectionId).at(-1);
+    const to = target ? ids.indexOf(target) : last ? ids.indexOf(last.id) + 1 : ids.length;
+    ids.splice(to < 0 ? ids.length : to, 0, id);
+    await api(`${base(board.id)}/order`, 'PUT', { ids }); await refresh();
+  }
   function resourceForm(type, post = null) {
     const ui = dialog(`${post ? 'Modifier' : 'Ajouter'} : ${names[type]}`);
     field(ui.form, 'Titre', 'title', post?.title, 'text', true);
     field(ui.form, 'Description (facultatif)', 'description', post?.description, 'textarea', false, 5000);
     field(ui.form, 'Consigne (facultatif)', 'instruction', post?.instruction, 'textarea', false, 5000);
+    if (board.layout === 'columns') select(ui.form, 'Colonne', 'section_id', appearanceOf(board).sections.map(section => [section.id, section.title]), post?.section_id || appearanceOf(board).sections[0].id);
+    select(ui.form, 'Couleur de cette carte', 'color', [['default', 'Style du mur'], ['sand', 'Sable'], ['sky', 'Bleu ciel'], ['mint', 'Menthe'], ['rose', 'Rose'], ['lilac', 'Lilas']], post?.color || 'default');
     if (type === 'text') field(ui.form, 'Texte', 'body', post?.body, 'textarea', true, 30000);
     if (type === 'video' || type === 'link') field(ui.form, type === 'video' ? 'Lien YouTube ou Vimeo (ou importez une vidéo ci-dessous)' : 'Adresse du lien', 'external_url', post?.external_url, 'url', type === 'link', 2000);
     let upload;

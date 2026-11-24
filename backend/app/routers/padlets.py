@@ -30,15 +30,50 @@ SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 RASTER = {"image/png", "image/jpeg", "image/gif", "image/webp"}
 
 
+class SectionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    id: str = Field(pattern=r"^[a-z0-9-]{1,80}$")
+    title: str = Field(min_length=1, max_length=100)
+
+
+class AppearanceInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    columns: int = Field(default=0, ge=0, le=6)
+    card_size: Literal['small', 'medium', 'large'] = 'medium'
+    spacing: Literal['compact', 'comfortable', 'airy'] = 'comfortable'
+    font: Literal['serif', 'sans'] = 'serif'
+    card_theme: Literal['white', 'pastel', 'dark'] = 'white'
+    card_corners: Literal['rounded', 'square'] = 'rounded'
+    accent_color: str = Field(default='#751c32', pattern=r'^#[0-9a-fA-F]{6}$')
+    title_color: str = Field(default='#4b1726', pattern=r'^#[0-9a-fA-F]{6}$')
+    background_color: str | None = Field(default=None, pattern=r'^#[0-9a-fA-F]{6}$')
+    background_file_id: uuid.UUID | None = None
+    background_fit: Literal['cover', 'tile'] = 'cover'
+    background_overlay: int = Field(default=15, ge=0, le=70)
+    sections: list[SectionInput] = Field(default_factory=lambda: [
+        SectionInput(id='section-1', title='Pour commencer'),
+        SectionInput(id='section-2', title='À découvrir'),
+        SectionInput(id='section-3', title='À vous de jouer'),
+    ], min_length=1, max_length=8)
+
+    @field_validator('sections')
+    @classmethod
+    def unique_sections(cls, value: list[SectionInput]) -> list[SectionInput]:
+        if len({section.id for section in value}) != len(value):
+            raise ValueError('Chaque colonne doit avoir un identifiant différent.')
+        return value
+
+
 class BoardInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     title: str = Field(min_length=1, max_length=200)
     slug: str = Field(min_length=6, max_length=100)
     description: str = Field(default="", max_length=5000)
-    layout: Literal["horizontal", "vertical"] = "vertical"
+    layout: Literal["horizontal", "vertical", "grid", "masonry", "columns"] = "vertical"
     visibility: Literal["public", "password"] = "public"
     password: str | None = Field(default=None, min_length=6, max_length=128)
     background: Literal["paper", "wine", "sea", "sage"] = "paper"
+    appearance: AppearanceInput | None = None
     is_published: bool = False
     is_archived: bool = False
     lesson_id: str | None = Field(default=None, max_length=255)
@@ -70,6 +105,8 @@ class PostInput(BaseModel):
     external_url: str = Field(default="", max_length=2000)
     file_id: uuid.UUID | None = None
     is_visible: bool = True
+    section_id: str | None = Field(default=None, pattern=r'^[a-z0-9-]{1,80}$')
+    color: Literal['default', 'sand', 'sky', 'mint', 'rose', 'lilac'] = 'default'
 
     @field_validator("title")
     @classmethod
@@ -133,6 +170,7 @@ def post_json(db: DbDep, board: Padlet, post: PadletPost, public: bool) -> dict:
     result = {"id": str(post.id), "type": post.type, "title": post.title,
               "description": post.description, "instruction": post.instruction, "body": post.body,
               "external_url": post.external_url, "sort_order": post.sort_order,
+              "section_id": post.section_id, "color": post.color,
               "content_url": url, "file_name": file.original_name if available else None,
               "mime_type": file.mime_type if available else None, "size_bytes": file.size_bytes if available else None}
     if not public:
@@ -142,9 +180,17 @@ def post_json(db: DbDep, board: Padlet, post: PadletPost, public: bool) -> dict:
 
 
 def board_json(db: DbDep, board: Padlet, public: bool = False, include_posts: bool = True) -> dict:
+    appearance = AppearanceInput.model_validate(board.appearance or {}).model_dump(mode='json')
+    background_id = appearance.get('background_file_id')
+    background_file = db.get(StoredFile, uuid.UUID(background_id)) if background_id else None
+    has_image = bool(background_file and background_file.user_id == board.user_id and not background_file.deleted_at)
+    if public:
+        appearance.pop('background_file_id', None)
     result = {"id": str(board.id), "title": board.title, "slug": board.slug,
               "description": board.description, "layout": board.layout, "background": board.background,
-              "visibility": board.visibility}
+              "visibility": board.visibility, "appearance": appearance,
+              "background_url": (f'/api/v1/public/padlets/{board.slug}/background' if public
+                                 else f'/api/v1/padlets/{board.id}/background') if has_image else None}
     if not public:
         result.update(is_published=board.is_published, is_archived=board.is_archived,
                       lesson_id=board.lesson_id, revision=board.revision, updated_at=board.updated_at,
@@ -175,8 +221,19 @@ def update_board(board: Padlet, payload: BoardInput) -> None:
         board.password_hash = None
     elif payload.password:
         board.password_hash = hash_password(payload.password)
-    for key, value in payload.model_dump(exclude={"password", "revision"}).items():
+    for key, value in payload.model_dump(exclude={"password", "revision", "appearance"}).items():
         setattr(board, key, value)
+    if payload.appearance is not None:
+        board.appearance = payload.appearance.model_dump(mode='json')
+
+
+def validate_appearance(db: DbDep, user: User, payload: BoardInput) -> None:
+    if payload.appearance and payload.appearance.background_file_id:
+        file = owned_file(db, user.id, payload.appearance.background_file_id)
+        if file.mime_type not in RASTER:
+            raise HTTPException(415, 'Choisissez une photo PNG, JPEG, GIF ou WebP pour le fond.')
+        if file.size_bytes > 8 * 1024 * 1024:
+            raise HTTPException(413, 'La photo de fond doit peser moins de 8 Mo.')
 
 
 @router.get("/padlets")
@@ -189,6 +246,7 @@ def list_boards(user: CurrentUser, db: DbDep) -> list[dict]:
 def create_board(payload: BoardInput, user: CurrentUser, db: DbDep, _csrf: CsrfGuard) -> dict:
     if db.scalar(select(func.count()).select_from(Padlet).where(Padlet.user_id == user.id)) >= 100:
         raise HTTPException(422, "La limite de 100 Padlets est atteinte.")
+    validate_appearance(db, user, payload)
     board = Padlet(id=uuid.uuid4(), user_id=user.id, title=payload.title, slug=payload.slug, visibility="public", access_version=1)
     update_board(board, payload)
     db.add(board)
@@ -206,7 +264,13 @@ def save_board(board_id: uuid.UUID, payload: BoardInput, user: CurrentUser, db: 
     board = board_owned(db, user, board_id)
     if payload.revision is not None and payload.revision != board.revision:
         raise HTTPException(409, "Le Padlet a changé. Rechargez-le avant de réessayer.")
+    validate_appearance(db, user, payload)
     update_board(board, payload)
+    if payload.appearance is not None:
+        sections = {section.id for section in payload.appearance.sections}
+        for post in posts_for(db, board):
+            if post.section_id and post.section_id not in sections:
+                post.section_id = payload.appearance.sections[0].id
     board.revision += 1
     commit_board(db, board, "padlet.updated")
     return board_json(db, board)
@@ -220,7 +284,7 @@ def duplicate_board(board_id: uuid.UUID, user: CurrentUser, db: DbDep, _csrf: Cs
     board = Padlet(user_id=user.id, title=f"Copie — {source.title}"[:200],
                    slug=f"{source.slug[:80]}-{secrets.token_hex(6)}", description=source.description,
                    layout=source.layout, visibility=source.visibility, password_hash=source.password_hash,
-                   background=source.background, lesson_id=source.lesson_id, is_published=False)
+                   background=source.background, appearance=dict(source.appearance or {}), lesson_id=source.lesson_id, is_published=False)
     db.add(board)
     db.flush()
     for post in posts_for(db, source):
@@ -241,7 +305,10 @@ def delete_board(board_id: uuid.UUID, user: CurrentUser, db: DbDep, _csrf: CsrfG
     return Response(status_code=204)
 
 
-def validate_post(db: DbDep, user: User, payload: PostInput) -> None:
+def validate_post(db: DbDep, user: User, payload: PostInput, board: Padlet) -> None:
+    sections = AppearanceInput.model_validate(board.appearance or {}).sections
+    if payload.section_id and payload.section_id not in {section.id for section in sections}:
+        raise HTTPException(422, 'Cette colonne n’existe plus. Rechargez le Padlet.')
     if payload.external_url:
         try:
             url = urlsplit(payload.external_url)
@@ -284,7 +351,7 @@ def add_post(board_id: uuid.UUID, payload: PostInput, user: CurrentUser, db: DbD
             return board_json(db, board)
     if len(posts_for(db, board)) >= 200:
         raise HTTPException(422, "La limite de 200 ressources est atteinte. Videz la corbeille pour continuer.")
-    validate_post(db, user, payload)
+    validate_post(db, user, payload, board)
     order = max((post.sort_order for post in posts_for(db, board)), default=-1) + 1
     post = PadletPost(padlet_id=board.id, sort_order=order, **payload.model_dump(exclude={"id"}))
     if payload.id:
@@ -307,7 +374,7 @@ def edit_post(board_id: uuid.UUID, post_id: uuid.UUID, payload: PostInput,
               user: CurrentUser, db: DbDep, _csrf: CsrfGuard) -> dict:
     board = board_owned(db, user, board_id)
     post = owned_post(db, board, post_id)
-    validate_post(db, user, payload)
+    validate_post(db, user, payload, board)
     for key, value in payload.model_dump(exclude={"id"}).items():
         setattr(post, key, value)
     board.revision += 1
@@ -489,3 +556,30 @@ def public_file(slug: str, post_id: uuid.UUID, request: Request, db: DbDep,
     if download or (file.mime_type not in RASTER | {"application/pdf"} and not file.mime_type.startswith(("video/", "audio/"))):
         result.headers["Content-Disposition"] = result.headers["Content-Disposition"].replace("inline;", "attachment;", 1)
     return result
+
+
+def background_content(board: Padlet, db: DbDep, range_header: str | None):
+    image_id = (board.appearance or {}).get('background_file_id')
+    if not image_id:
+        raise HTTPException(404, 'Aucune photo de fond.')
+    file = owned_file(db, board.user_id, uuid.UUID(image_id))
+    if file.mime_type not in RASTER:
+        raise HTTPException(404, 'Photo de fond indisponible.')
+    result = file_content(file.id, db.get(User, board.user_id), db, range_header)
+    result.headers['Cache-Control'] = 'private, no-store'
+    result.headers['X-Robots-Tag'] = 'noindex, nofollow, noarchive'
+    return result
+
+
+@router.get('/padlets/{board_id}/background')
+def private_background(board_id: uuid.UUID, user: CurrentUser, db: DbDep,
+                       range_header: str | None = Header(default=None, alias='Range')):
+    return background_content(board_owned(db, user, board_id), db, range_header)
+
+
+@router.get('/public/padlets/{slug}/background')
+def public_background(slug: str, request: Request, db: DbDep,
+                      range_header: str | None = Header(default=None, alias='Range')):
+    board = public_board(db, slug)
+    public_access(db, request, board)
+    return background_content(board, db, range_header)

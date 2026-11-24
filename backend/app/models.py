@@ -332,6 +332,7 @@ class Padlet(OwnedMixin, Base):
     visibility: Mapped[str] = mapped_column(String(20), default="public")
     password_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
     background: Mapped[str] = mapped_column(String(30), default="paper")
+    appearance: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict)
     is_published: Mapped[bool] = mapped_column(Boolean, default=False)
     is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
     lesson_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -350,6 +351,8 @@ class PadletPost(UUIDTimestampMixin, Base):
     external_url: Mapped[str] = mapped_column(String(2000), default="")
     file_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("files.id", ondelete="SET NULL"), nullable=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    section_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    color: Mapped[str] = mapped_column(String(20), default="default")
     is_visible: Mapped[bool] = mapped_column(Boolean, default=True)
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False)
 

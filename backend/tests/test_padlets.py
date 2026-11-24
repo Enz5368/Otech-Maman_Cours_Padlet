@@ -281,3 +281,74 @@ def test_url_validation_idempotency_and_invalid_upload(client):
     assert response.status_code == 415
     response = client.post(f'/api/v1/padlets/{board["id"]}/files', files={'upload': ('fake.docx', b'PK\x03\x04fake', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')}, headers=csrf_headers(client))
     assert response.status_code == 415
+
+
+@pytest.mark.parametrize('layout', ['masonry', 'grid', 'columns', 'horizontal', 'vertical'])
+def test_layout_appearance_persistence_and_legacy_update(client, layout):
+    register(client, f'appearance-{uuid.uuid4().hex[:8]}')
+    board = create(client, layout=layout, is_published=True,
+                   appearance={'columns': 4, 'card_size': 'small', 'spacing': 'compact', 'card_theme': 'pastel',
+                               'font': 'sans', 'background_color': '#e1f3e9', 'accent_color': '#184e45'})
+    board = update(client, board, title='Un mur personnalisé').json()
+    assert board['appearance']['columns'] == 4  # Old clients do not send appearance on a title change.
+    public = client.get(f'/api/v1/public/padlets/{board["slug"]}').json()
+    assert public['layout'] == layout
+    assert public['appearance']['background_color'] == '#e1f3e9'
+    assert 'background_file_id' not in public['appearance']
+    duplicate = client.post(f'/api/v1/padlets/{board["id"]}/duplicate', headers=csrf_headers(client)).json()
+    assert duplicate['appearance'] == board['appearance']
+
+
+def test_background_image_access_is_scoped_and_revocable(client):
+    register(client, f'photo-{uuid.uuid4().hex[:8]}')
+    board = create(client, is_published=True, visibility='password', password='photo-secret')
+    root = f'/api/v1/padlets/{board["id"]}'
+    image = client.post(root + '/files', files={'upload': ('fond.png', PNG, 'image/png')}, headers=csrf_headers(client)).json()
+    board = update(client, board, appearance={'background_file_id': image['id'], 'background_fit': 'tile'}).json()
+    assert client.get(board['background_url']).content == PNG
+    with TestClient(app) as visitor:
+        public = f'/api/v1/public/padlets/{board["slug"]}'
+        assert visitor.get(public + '/background').status_code == 401
+        assert visitor.get(board['background_url']).status_code == 401
+        assert visitor.post(public + '/unlock', json={'password': 'photo-secret'}).status_code == 200
+        data = visitor.get(public).json()
+        assert image['id'] not in str(data)
+        response = visitor.get(data['background_url'])
+        assert response.content == PNG and 'no-store' in response.headers['cache-control']
+        assert visitor.get(data['background_url'], headers={'Range': 'bytes=0-7'}).content == PNG[:8]
+        board = update(client, board, appearance={}).json()
+        assert visitor.get(public + '/background').status_code == 404
+    with TestClient(app) as other:
+        register(other, f'photo-other-{uuid.uuid4().hex[:8]}')
+        theirs = create(other)
+        assert update(other, theirs, appearance={'background_file_id': image['id']}).status_code == 404
+        assert other.get(root + '/background').status_code == 404
+
+
+def test_sections_color_and_removed_column_preserve_resources(client):
+    register(client, f'sections-{uuid.uuid4().hex[:8]}')
+    board = create(client, layout='columns', is_published=True,
+                   appearance={'sections': [{'id': 'avant', 'title': 'Avant le cours'}, {'id': 'apres', 'title': 'Après le cours'}]})
+    board = post(client, board, section_id='apres', color='sky').json()
+    assert post(client, board, section_id='unknown').status_code == 422
+    root = f'/api/v1/padlets/{board["id"]}'
+    copy = client.post(root + '/duplicate', headers=csrf_headers(client)).json()
+    assert copy['posts'][0]['section_id'] == 'apres' and copy['posts'][0]['color'] == 'sky'
+    board = update(client, board, appearance={'sections': [{'id': 'avant', 'title': 'Tout le cours'}]}).json()
+    assert board['posts'][0]['section_id'] == 'avant'
+    assert board['posts'][0]['body'] == 'Ciao !' and board['posts'][0]['color'] == 'sky'
+    public = client.get(f'/api/v1/public/padlets/{board["slug"]}').json()
+    assert public['posts'][0]['section_id'] == 'avant'
+
+
+def test_appearance_validation_rejects_active_values_and_non_image_backgrounds(client):
+    register(client, f'style-invalid-{uuid.uuid4().hex[:8]}')
+    board = create(client)
+    for appearance in [{'columns': 9}, {'accent_color': 'red;display:none'}, {'font': '<script>'},
+                       {'sections': [{'id': 'same', 'title': 'A'}, {'id': 'same', 'title': 'B'}]}]:
+        assert update(client, board, appearance=appearance).status_code == 422
+    root = f'/api/v1/padlets/{board["id"]}'
+    pdf = client.post(root + '/files', files={'upload': ('fond.pdf', b'%PDF-1.4\n%%EOF', 'application/pdf')}, headers=csrf_headers(client)).json()
+    assert update(client, board, appearance={'background_file_id': pdf['id']}).status_code == 415
+    large = client.post(root + '/files', files={'upload': ('large.png', PNG + b'0' * (8 * 1024 * 1024), 'image/png')}, headers=csrf_headers(client)).json()
+    assert update(client, board, appearance={'background_file_id': large['id']}).status_code == 413
