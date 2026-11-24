@@ -333,6 +333,7 @@ class Padlet(OwnedMixin, Base):
     password_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
     background: Mapped[str] = mapped_column(String(30), default="paper")
     appearance: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict)
+    layout_settings: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict)
     is_published: Mapped[bool] = mapped_column(Boolean, default=False)
     is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
     lesson_id: Mapped[str | None] = mapped_column(String(255), nullable=True)

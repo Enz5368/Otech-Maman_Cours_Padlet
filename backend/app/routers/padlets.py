@@ -36,9 +36,16 @@ class SectionInput(BaseModel):
     title: str = Field(min_length=1, max_length=100)
 
 
+class LayoutDimensions(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    columns: int = Field(default=0, ge=0, le=8)
+    rows: int = Field(default=0, ge=0, le=20)
+
+
 class AppearanceInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     columns: int = Field(default=0, ge=0, le=6)
+    layout_settings: dict[Literal['masonry', 'grid', 'columns', 'vertical', 'horizontal'], LayoutDimensions] = Field(default_factory=dict)
     card_size: Literal['small', 'medium', 'large'] = 'medium'
     spacing: Literal['compact', 'comfortable', 'airy'] = 'comfortable'
     font: Literal['serif', 'sans'] = 'serif'
@@ -180,7 +187,7 @@ def post_json(db: DbDep, board: Padlet, post: PadletPost, public: bool) -> dict:
 
 
 def board_json(db: DbDep, board: Padlet, public: bool = False, include_posts: bool = True) -> dict:
-    appearance = AppearanceInput.model_validate(board.appearance or {}).model_dump(mode='json')
+    appearance = AppearanceInput.model_validate({**(board.appearance or {}), 'layout_settings': board.layout_settings or {}}).model_dump(mode='json')
     background_id = appearance.get('background_file_id')
     background_file = db.get(StoredFile, uuid.UUID(background_id)) if background_id else None
     has_image = bool(background_file and background_file.user_id == board.user_id and not background_file.deleted_at)
@@ -224,7 +231,14 @@ def update_board(board: Padlet, payload: BoardInput) -> None:
     for key, value in payload.model_dump(exclude={"password", "revision", "appearance"}).items():
         setattr(board, key, value)
     if payload.appearance is not None:
-        board.appearance = payload.appearance.model_dump(mode='json')
+        appearance = payload.appearance.model_dump(mode='json')
+        dimensions = appearance.pop('layout_settings')
+        board.appearance = appearance
+        if 'layout_settings' in payload.appearance.model_fields_set:
+            board.layout_settings = {**(board.layout_settings or {}), **dimensions}
+        if board.layout_settings and 'columns' in board.layout_settings:
+            board.layout_settings = {**board.layout_settings, 'columns': {
+                **board.layout_settings['columns'], 'columns': len(payload.appearance.sections)}}
 
 
 def validate_appearance(db: DbDep, user: User, payload: BoardInput) -> None:
@@ -284,7 +298,8 @@ def duplicate_board(board_id: uuid.UUID, user: CurrentUser, db: DbDep, _csrf: Cs
     board = Padlet(user_id=user.id, title=f"Copie — {source.title}"[:200],
                    slug=f"{source.slug[:80]}-{secrets.token_hex(6)}", description=source.description,
                    layout=source.layout, visibility=source.visibility, password_hash=source.password_hash,
-                   background=source.background, appearance=dict(source.appearance or {}), lesson_id=source.lesson_id, is_published=False)
+                   background=source.background, appearance=dict(source.appearance or {}), layout_settings=dict(source.layout_settings or {}),
+                   lesson_id=source.lesson_id, is_published=False)
     db.add(board)
     db.flush()
     for post in posts_for(db, source):

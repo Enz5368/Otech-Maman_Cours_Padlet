@@ -162,8 +162,14 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: 'tests/visual/current-padlet-appearance-dialog-mobile.png' });
   assert.equal(await appearanceDialog.evaluate(el => el.getBoundingClientRect().right <= innerWidth), true);
+  await appearanceDialog.getByLabel('Nombre de lignes').selectOption('2');
+  await appearanceDialog.getByLabel('Nombre de colonnes').selectOption('3');
+  await appearanceDialog.getByLabel('Nombre de lignes').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'tests/visual/current-padlet-dimensions-mobile.png' });
+  await appearanceDialog.getByLabel('Nombre de lignes').selectOption('0');
   await page.setViewportSize({ width: 1440, height: 1000 });
   await appearanceDialog.getByLabel('Nombre de colonnes').selectOption('4');
+  await appearanceDialog.getByRole('tab', { name: '3. Cartes', exact: true }).click();
   await appearanceDialog.getByLabel('Couleurs des cartes').selectOption('pastel');
   await appearanceDialog.locator('.padlet-cards.masonry').waitFor();
   assert.equal((await readBoard()).layout, 'horizontal', 'Live preview must not save the wall');
@@ -198,8 +204,10 @@ try {
   await appearanceDialog.getByLabel('Nombre de colonnes').selectOption('4');
   await appearanceDialog.getByLabel('Taille des cartes').selectOption('small');
   await appearanceDialog.getByLabel('Espacement', { exact: true }).selectOption('compact');
+  await appearanceDialog.getByRole('tab', { name: '3. Cartes', exact: true }).click();
   await appearanceDialog.getByLabel('Police', { exact: true }).selectOption('sans');
   await appearanceDialog.getByLabel('Couleurs des cartes').selectOption('pastel');
+  await appearanceDialog.getByRole('tab', { name: '2. Fond', exact: true }).click();
   await appearanceDialog.getByLabel('Type de fond', { exact: true }).selectOption('photo');
   await appearanceDialog.getByLabel('Importer ma photo de fond').setInputFiles({ name: 'mon-fond.png', mimeType: 'image/png', buffer: background });
   assert.ok(await appearanceDialog.locator('.has-photo').evaluate(el => el.style.backgroundImage.includes('blob:')));
@@ -215,9 +223,43 @@ try {
   await page.getByLabel('Rechercher dans ce Padlet', { exact: true }).fill('ecouter');
   assert.equal(await page.locator('#content .padlet-post:visible').count(), 1);
   await page.getByLabel('Rechercher dans ce Padlet', { exact: true }).fill('');
+  // Each layout keeps independent dimensions. All documents remain reachable across pages.
+  const expectedIds = new Set((await readBoard()).posts.filter(post => !post.is_deleted).map(post => post.id));
+  for (const [label, key, count] of [['Grille', 'grid', 3], ['Mosaïque', 'masonry', 2], ['Fil vertical', 'vertical', 2], ['Mur horizontal', 'horizontal', 3], ['Colonnes', 'columns', 3]]) {
+    await page.getByRole('button', { name: 'Personnaliser', exact: true }).click();
+    await appearanceDialog.getByRole('button', { name: label, exact: true }).click();
+    await appearanceDialog.getByLabel('Nombre de colonnes').selectOption(String(count));
+    await appearanceDialog.getByLabel('Nombre de lignes').selectOption('2');
+    const oldWall = await page.locator('#content .padlet-cards').elementHandle();
+    await appearanceDialog.getByRole('button', { name: 'Enregistrer l’apparence', exact: true }).click();
+    await page.waitForFunction(el => !el.isConnected, oldWall);
+    await page.locator(`#content .padlet-cards.${key}`).waitFor();
+    assert.deepEqual((await readBoard()).appearance.layout_settings[key], { columns: count, rows: 2 });
+    const reached = new Set(), pager = page.locator('#content .padlet-pagination');
+    for (let i = 0; i < 20; i++) {
+      for (const id of await page.locator('#content .padlet-post:visible').evaluateAll(cards => cards.map(card => card.dataset.postId))) reached.add(id);
+      if (await pager.getByRole('button', { name: 'Page suivante', exact: true }).isDisabled()) break;
+      await pager.getByRole('button', { name: 'Page suivante', exact: true }).click();
+    }
+    assert.deepEqual(reached, expectedIds, `${label}: every document must be reachable`);
+    await page.getByLabel('Rechercher dans ce Padlet', { exact: true }).fill('ecouter');
+    assert.equal(await page.locator('#content .padlet-post:visible').count(), 1);
+    await page.getByLabel('Rechercher dans ce Padlet', { exact: true }).fill('');
+    await page.screenshot({ path: `tests/visual/current-padlet-paged-${key}.png` });
+  }
+  await page.reload();
   await page.getByRole('button', { name: 'Personnaliser', exact: true }).click();
+  for (const [label, count] of [['Grille', 3], ['Mosaïque', 2], ['Fil vertical', 2], ['Mur horizontal', 3], ['Colonnes', 3]]) {
+    await appearanceDialog.getByRole('button', { name: label, exact: true }).click();
+    assert.equal(await appearanceDialog.getByLabel('Nombre de colonnes').inputValue(), String(count));
+    assert.equal(await appearanceDialog.getByLabel('Nombre de lignes').inputValue(), '2');
+  }
   await appearanceDialog.getByRole('button', { name: 'Mosaïque', exact: true }).click();
+  await appearanceDialog.getByLabel('Nombre de colonnes').selectOption('4');
+  await appearanceDialog.getByLabel('Nombre de lignes').selectOption('0');
+  const oldPagedWall = await page.locator('#content .padlet-cards').elementHandle();
   await appearanceDialog.getByRole('button', { name: 'Enregistrer l’apparence', exact: true }).click();
+  await page.waitForFunction(el => !el.isConnected, oldPagedWall);
   await page.locator('#content .padlet-cards.masonry').waitFor();
   await page.screenshot({ path: 'tests/visual/current-padlet-customized-owner.png', fullPage: true });
   await page.getByRole('button', { name: 'Publier', exact: true }).click();
@@ -334,7 +376,7 @@ try {
   await page.getByRole('heading', { name: 'Votre Padlet est protégé' }).waitFor();
   assert.equal(context.pages().length, 1);
   assert.deepEqual(errors, []);
-  console.log('Padlet real API/browser: custom layouts, live preview without auto-save, photo background, column drag/drop, card colors, theme persistence/search, generic file previews, PDF pages/zoom, no automatic downloads, scroll preservation, lesson creation, password, image, native Word save/reopen/download/present, publish, anonymous access, XSS, grant persistence/revocation and mobile passed.');
+  console.log('Padlet real API/browser: independent rows/columns for all five layouts, pagination reaches all documents, search across pages, beginner guidance/mobile controls, custom layouts, live preview without auto-save, photo background, column drag/drop, card colors, theme persistence/search, generic file previews, PDF pages/zoom, no automatic downloads, scroll preservation, lesson creation, password, image, native Word save/reopen/download/present, publish, anonymous access, XSS, grant persistence/revocation and mobile passed.');
 } catch (error) {
   await page.screenshot({ path: 'tests/visual/current-padlet-error.png', fullPage: true });
   console.error(await page.locator('body').innerText());

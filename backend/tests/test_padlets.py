@@ -352,3 +352,38 @@ def test_appearance_validation_rejects_active_values_and_non_image_backgrounds(c
     assert update(client, board, appearance={'background_file_id': pdf['id']}).status_code == 415
     large = client.post(root + '/files', files={'upload': ('large.png', PNG + b'0' * (8 * 1024 * 1024), 'image/png')}, headers=csrf_headers(client)).json()
     assert update(client, board, appearance={'background_file_id': large['id']}).status_code == 413
+
+
+@pytest.mark.parametrize('layout', ['masonry', 'grid', 'columns', 'vertical', 'horizontal'])
+def test_layout_dimensions_are_saved_and_duplicated_independently(client, layout):
+    register(client, f'dimensions-{uuid.uuid4().hex[:8]}')
+    board = create(client, layout=layout, is_published=True,
+                   appearance={'layout_settings': {layout: {'columns': 3, 'rows': 2}}})
+    board = update(client, board, title='Dimensions conservées').json()
+    public = client.get(f'/api/v1/public/padlets/{board["slug"]}').json()
+    assert public['appearance']['layout_settings'][layout] == {'columns': 3, 'rows': 2}
+    duplicate = client.post(f'/api/v1/padlets/{board["id"]}/duplicate', headers=csrf_headers(client)).json()
+    assert duplicate['appearance']['layout_settings'] == board['appearance']['layout_settings']
+    with SessionLocal() as db:
+        saved = db.get(Padlet, uuid.UUID(board['id']))
+        assert 'layout_settings' not in saved.appearance  # Earlier releases can still read this JSON on rollback.
+        assert saved.layout_settings[layout]['rows'] == 2
+
+
+def test_changing_one_layout_keeps_other_layouts_and_legacy_saves(client):
+    register(client, f'dimensions-merge-{uuid.uuid4().hex[:8]}')
+    board = create(client, appearance={'layout_settings': {'grid': {'columns': 8, 'rows': 3}}})
+    board = update(client, board, appearance={'layout_settings': {'masonry': {'columns': 4, 'rows': 2}}}).json()
+    assert board['appearance']['layout_settings']['grid'] == {'columns': 8, 'rows': 3}
+    board = update(client, board, appearance={'background_color': '#e1f3e9'}).json()
+    assert board['appearance']['layout_settings']['masonry'] == {'columns': 4, 'rows': 2}
+
+
+@pytest.mark.parametrize('settings', [
+    {'grid': {'columns': 9}}, {'grid': {'columns': -1}}, {'grid': {'rows': 21}},
+    {'grid': {'rows': -1}}, {'unknown': {'columns': 2}}, {'grid': {'unsafe': 'x'}},
+])
+def test_invalid_layout_dimensions_are_rejected(client, settings):
+    register(client, f'dimensions-invalid-{uuid.uuid4().hex[:8]}')
+    board = create(client)
+    assert update(client, board, appearance={'layout_settings': settings}).status_code == 422

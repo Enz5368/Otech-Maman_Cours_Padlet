@@ -1,5 +1,15 @@
 # Padlets pédagogiques
 
+## Réglages de disposition et aide visible
+
+La fenêtre « Personnaliser » comporte trois étapes : Disposition, Fond et Cartes. Chaque commande est accompagnée d’une explication visible. Les actions de publication, de partage et de gestion des ressources sont aussi expliquées dans l’espace professeur. Les choix sont appliqués uniquement avec « Enregistrer l’apparence » ; « Annuler » conserve le mur précédent.
+
+Les cinq dispositions mémorisent chacune leur nombre de colonnes (1 à 8, ou automatique) et de lignes (1 à 20, ou tout afficher). Le mode Colonnes utilise des rubriques nommées ; réduire leur nombre replace les documents dans la première rubrique. Le mur horizontal propose une ou plusieurs lignes et continue vers la droite si les colonnes restent automatiques. Sur petit écran, les dispositions verticales réduisent les colonnes pour rester lisibles.
+
+Limiter les lignes répartit les documents sur plusieurs pages avec « Page précédente » et « Page suivante ». Aucun document n’est supprimé. La recherche porte sur tout le mur, y compris les pages non affichées. Modifier une carte conserve sa page ; ajouter une carte montre sa page.
+
+La migration additive `010_padlet_layout_settings.sql` ajoute `padlets.layout_settings` (JSONB). L’API l’expose dans `appearance.layout_settings` ; la base le conserve séparément de l’ancien JSON `appearance` pour permettre le retour à une version précédente. Les anciennes requêtes sans ce champ préservent les réglages enregistrés.
+
 Les professeurs retrouvent leurs murs dans **Padlets**, depuis l’accueil, ou avec **Créer un Padlet** dans une séance. La page de connexion propose **Ouvrir un Padlet** pour saisir le lien reçu. Les élèves peuvent aussi ouvrir directement `/padlet/<slug>` sans compte. Toute la navigation reste dans le même onglet.
 
 ## Utilisation

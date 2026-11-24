@@ -104,7 +104,8 @@ def main() -> None:
             posted = call(owner, f'/api/v1/padlets/{board["id"]}/posts', 'POST',
                           {'type': 'file', 'title': 'Audio de vérification', 'file_id': uploaded_audio['id']}, 201)
             audio_id = next(post['id'] for post in posted['posts'] if post.get('file_id') == uploaded_audio['id'])
-            appearance = {**posted['appearance'], 'background_file_id': uploaded['id']}
+            appearance = {**posted['appearance'], 'background_file_id': uploaded['id'],
+                          'layout_settings': {'grid': {'columns': 3, 'rows': 2}}}
             updated = {key: posted[key] for key in ('title', 'slug', 'description', 'layout', 'visibility', 'background',
                                                   'is_published', 'is_archived', 'lesson_id', 'revision')}
             call(owner, f'/api/v1/padlets/{board["id"]}', 'PUT', {**updated, 'appearance': appearance})
@@ -126,11 +127,13 @@ def main() -> None:
                 raise RuntimeError('Le fichier public servi ne correspond pas au fichier publié.')
             if call(visitor, audio_url) != audio:
                 raise RuntimeError('Le fichier audio M4A servi ne correspond pas au fichier publié.')
-            if (document['appearance']['columns'] != 3 or 'background_file_id' in json.dumps(document)
+            if (document['appearance']['columns'] != 3
+                    or document['appearance']['layout_settings'].get('grid') != {'columns': 3, 'rows': 2}
+                    or 'background_file_id' in json.dumps(document)
                     or call(visitor, background_url) != image):
                 raise RuntimeError('L’apparence ou la photo de fond du Padlet ne correspond pas aux réglages.')
             html = call(visitor, f'/padlet/{slug}')
-            if b'assets/padlets.js?v=7' not in html:
+            if b'assets/padlets.js?v=8' not in html:
                 raise RuntimeError('La page publique ne sert pas la nouvelle version du frontend.')
             if protected:
                 call(visitor, public + '/lock', 'POST', expected=204)
@@ -140,7 +143,7 @@ def main() -> None:
             print(f'Padlet HTTPS vérifié : {origin}/padlet/{slug} (données de test supprimées à la fin)')
         # Verify that direct private file links are still denied to anonymous readers.
         call(visitor, '/api/v1/files', expected=401)
-        for path, marker in (('/assets/padlets.js?v=7', b'Personnaliser'),
+        for path, marker in (('/assets/padlets.js?v=8', b'Personnaliser'),
                              ('/assets/pdf-viewer/pdf.js?v=1', b'getDocument'),
                              ('/assets/pdf-viewer/pdf.worker.js?v=1', b'WorkerMessageHandler')):
             if marker not in call(visitor, path):
