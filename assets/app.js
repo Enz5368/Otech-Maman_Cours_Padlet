@@ -1095,7 +1095,7 @@
       function applyInitialRoute() {
         const params = new URLSearchParams(window.location.search);
         const view = params.get("view");
-        if (view && ["dashboard", "classes", "tree", "studentClasses", "tools", "schedule", "search", "tutorial", "settings", "padlets"].includes(view)) {
+        if (view && ["dashboard", "classes", "tree", "studentClasses", "tools", "timer", "wheel", "schedule", "search", "tutorial", "settings", "padlets"].includes(view)) {
           currentView = view;
         }
       }
@@ -1159,6 +1159,8 @@
           tree: ["Tous mes cours", "Retrouver l’ensemble de votre arborescence."],
           studentClasses: ["Mes classes", "Gérer les groupes et les élèves."],
           tools: ["Outils de classe", "Chronomètre et roue des élèves."],
+          timer: ["Chrono", "Régler et lancer le minuteur de classe."],
+          wheel: ["Roue", "Choisir une classe et tirer un élève au hasard."],
           schedule: ["Mon emploi du temps", "Retrouver le cours prévu dans votre agenda."],
           search: ["Recherche ressource ou contenu", "Retrouver rapidement un contenu ou une ressource."],
           tutorial: ["Aide", "Découvrir les fonctions essentielles du site."],
@@ -1183,7 +1185,7 @@
         if (currentView === "classes") renderClasses();
         if (currentView === "tree") renderTree();
         if (currentView === "studentClasses") renderStudentClasses();
-        if (currentView === "tools") renderTools();
+        if (["tools", "timer", "wheel"].includes(currentView)) renderTools();
         if (currentView === "schedule") renderSchedule();
         if (currentView === "search") renderSearch();
         if (currentView === "tutorial") renderTutorial();
@@ -1997,6 +1999,9 @@
       }
 
       function renderTools() {
+        const showWheel = currentView !== "timer", showTimer = currentView !== "wheel";
+        const title = currentView === "timer" ? "Chrono" : currentView === "wheel" ? "Roue de la fortune" : "Roue de la fortune et chrono";
+        const description = currentView === "timer" ? "Choisissez une durée en minutes, puis cliquez sur Démarrer. Pause arrête le décompte ; Réinitialiser remet la durée choisie." : currentView === "wheel" ? "Choisissez votre classe, indiquez les absents, puis cliquez sur Lancer la roue." : "Tire un élève au hasard et lance un minuteur sur la même page.";
         const studentClasses = state.studentClasses || [];
         const selectedId = state.tools.selectedWheelClassId || studentClasses[0]?.id || "";
         const selectedClass = studentClasses.find((classe) => classe.id === selectedId) || studentClasses[0];
@@ -2004,24 +2009,24 @@
         const history = selectedClass ? (state.tools.wheelHistory[selectedClass.id] || []) : [];
         document.querySelector("#content").innerHTML = `
           <section class="page-head">
-            <div class="breadcrumb">Outils / Roue de la fortune et chrono</div>
+            <div class="breadcrumb">Outils / ${title}</div>
             <div class="row wrap">
               <div>
-                <h2 style="margin:0;color:var(--wine-900);font-size:34px">Roue de la fortune et chrono</h2>
-                <p class="muted">Tire un élève au hasard et lance un minuteur sur la même page.</p>
+                <h2 style="margin:0;color:var(--wine-900);font-size:34px">${title}</h2>
+                <p class="muted">${description}</p>
               </div>
-              <label class="label" style="min-width:260px">Classe
+              ${showWheel ? `<label class="label" style="min-width:260px">Classe
                 <select onchange="selectWheelClass(this.value)">
                   ${studentClasses.map((classe) => `<option value="${classe.id}" ${selectedClass?.id === classe.id ? "selected" : ""}>${escapeHtml(classe.title)}</option>`).join("")}
                 </select>
-              </label>
+              </label>` : ""}
             </div>
           </section>
-          <div class="tools-grid">
-            ${selectedClass ? renderWheelTool(selectedClass, history) : empty("Ajoutez d'abord une classe dans Mes classes.")}
-            ${renderTimerTool()}
+          <div class="tools-grid" ${currentView !== "tools" ? 'style="grid-template-columns:minmax(0,1fr)"' : ""}>
+            ${showWheel ? (selectedClass ? renderWheelTool(selectedClass, history) : empty("Ajoutez d'abord une classe dans Mes classes.")) : ""}
+            ${showTimer ? renderTimerTool() : ""}
           </div>
-          ${renderTeacherToolLinks()}
+          ${currentView === "tools" ? renderTeacherToolLinks() : ""}
         `;
         updateTimerDisplay();
       }
@@ -2265,7 +2270,7 @@
           state.tools.wheelHistory[classId] = state.tools.wheelHistory[classId].slice(0, 100);
           saveData();
           toast(`${student} est tombe.`);
-          renderTools();
+          if (["tools", "wheel"].includes(currentView)) renderTools();
         }, 450);
       }
 
