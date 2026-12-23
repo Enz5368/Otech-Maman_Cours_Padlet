@@ -1,29 +1,29 @@
-      @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,900&family=Inter:wght@400;500;600;700;800;900&display=swap');
+      @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=DM+Serif+Display:ital@0;1&display=swap');
 
       :root {
-        --wine-900: #3b0d16;
-        --wine-800: #55101f;
-        --wine-700: #74182a;
-        --wine-600: #8c2438;
-        --wine-100: #f3d8de;
-        --paper: #f8f1e8;
-        --paper-2: #fffaf4;
-        --ink: #2b2020;
-        --muted: #765f5f;
-        --olive: #647447;
-        --sea: #2f6f73;
-        --gold: #c99a3d;
-        --gold-soft: #ecd6a2;
-        --gold-line: rgba(201, 154, 61, 0.45);
-        --line: rgba(116, 24, 42, 0.14);
-        --line-soft: rgba(59, 13, 22, 0.08);
-        --shadow-soft: 0 1px 2px rgba(59, 13, 22, 0.06), 0 4px 12px rgba(59, 13, 22, 0.06);
-        --shadow: 0 2px 4px rgba(59, 13, 22, 0.06), 0 12px 30px rgba(59, 13, 22, 0.1);
-        --shadow-lift: 0 6px 12px rgba(59, 13, 22, 0.08), 0 26px 52px rgba(59, 13, 22, 0.18);
-        --radius: 10px;
+        --wine-900: #351018;
+        --wine-800: #4b1824;
+        --wine-700: #70283a;
+        --wine-600: #914258;
+        --wine-100: #ead9dc;
+        --paper: #f1eee5;
+        --paper-2: #fbfaf5;
+        --ink: #202a22;
+        --muted: #657066;
+        --olive: #596a53;
+        --sea: #54736c;
+        --gold: #bd9a69;
+        --gold-soft: #e4d3b5;
+        --gold-line: rgba(123, 92, 63, 0.34);
+        --line: rgba(53, 16, 24, 0.17);
+        --line-soft: rgba(32, 42, 34, 0.1);
+        --shadow-soft: 0 1px 2px rgba(32, 42, 34, 0.04), 0 5px 16px rgba(32, 42, 34, 0.045);
+        --shadow: 0 3px 8px rgba(32, 42, 34, 0.055), 0 16px 38px rgba(32, 42, 34, 0.075);
+        --shadow-lift: 0 8px 18px rgba(32, 42, 34, 0.08), 0 28px 56px rgba(32, 42, 34, 0.13);
+        --radius: 5px;
         --ease-premium: cubic-bezier(0.19, 1, 0.22, 1);
         --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-        --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+        --font-display: "DM Serif Display", Georgia, "Times New Roman", serif;
       }
 
       * { box-sizing: border-box; }
@@ -73,11 +73,11 @@
         min-height: 100vh;
         color: var(--ink);
         background:
-          radial-gradient(1200px 600px at 100% -5%, rgba(201, 154, 61, 0.1), transparent 55%),
-          radial-gradient(900px 500px at -5% 0%, rgba(116, 24, 42, 0.08), transparent 50%),
-          linear-gradient(180deg, #fbf6ef, var(--paper));
+          radial-gradient(1000px 560px at 100% -5%, rgba(89, 106, 83, 0.09), transparent 58%),
+          radial-gradient(820px 460px at -5% 0%, rgba(112, 40, 58, 0.065), transparent 54%),
+          linear-gradient(180deg, #f8f6ef, var(--paper));
         background-attachment: fixed;
-        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-family: "DM Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       }
 
 
@@ -384,14 +384,14 @@
         padding: 16px;
         overflow: auto;
         background:
-          radial-gradient(120% 60% at 0% 0%, rgba(201, 154, 61, 0.16), transparent 55%),
-          linear-gradient(165deg, #4a111d 0%, var(--wine-900) 45%, #2a0a10 100%);
+          radial-gradient(120% 60% at 0% 0%, rgba(228, 211, 181, 0.12), transparent 58%),
+          linear-gradient(165deg, #4b1824 0%, var(--wine-900) 48%, #291319 100%);
         color: white;
         box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.05), 8px 0 32px -12px rgba(0, 0, 0, 0.4);
       }
 
       .sidebar-brand {
-        border-radius: 12px;
+        border-radius: 3px;
         background: linear-gradient(155deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.04));
         border: 1px solid rgba(255, 255, 255, 0.1);
         padding: 16px;
@@ -419,7 +419,7 @@
         gap: 10px;
         width: 100%;
         border: 0;
-        border-radius: var(--radius);
+        border-radius: 3px;
         background: transparent;
         color: rgba(255, 255, 255, 0.76);
         padding: 11px 12px 11px 16px;
@@ -447,7 +447,7 @@
       }
 
       .nav-button.active {
-        background: white;
+        background: #f1eee5;
         color: var(--wine-900);
       }
 
