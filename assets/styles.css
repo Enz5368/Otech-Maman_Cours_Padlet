@@ -2439,3 +2439,51 @@
 .word-close-prompt:not([hidden]) { position:absolute; inset:0; z-index:100; display:grid; place-items:center; background:#0006; padding:20px; }
 .word-close-prompt > div { background:white; padding:28px; border-radius:14px; max-width:650px; box-shadow:0 16px 50px #0004; }
 @media (max-width:760px) { .word-document-header { flex-wrap:wrap; padding:12px; gap:10px; } .word-document-shell { width:100vw; height:100dvh; border-radius:0; } }
+
+/* Quiet editorial buttons and cards, inspired by the supplied reference. */
+.btn {
+  min-height: 48px;
+  justify-content: space-between;
+  gap: 24px;
+  border: 1px solid rgba(32, 42, 34, .58);
+  border-radius: 0;
+  background: #fbfaf5;
+  color: #202a22;
+  padding: 13px 17px 13px 19px;
+  font-weight: 500;
+  box-shadow: none;
+  text-align: left;
+}
+.btn::after {
+  content: "↗";
+  position: static;
+  flex: 0 0 auto;
+  inset: auto;
+  background: none;
+  opacity: .9;
+  font-size: 15px;
+  line-height: 1;
+  transition: transform .18s ease, color .18s ease;
+}
+.btn:hover { transform: translateY(-2px); border-color: var(--wine-800); background: #fff; color: var(--wine-800); box-shadow: 0 8px 18px rgba(32,42,34,.08); }
+.btn:hover::after { animation: none; transform: translate(2px,-2px); }
+.btn.primary { border-color: var(--wine-800); background: var(--wine-800); color: #fffaf5; box-shadow: none; }
+.btn.primary:hover { border-color: var(--wine-900); background: var(--wine-900); color: white; }
+.btn.danger { border-color: #9c3d4b; background: #fffaf5; color: #842738; }
+.btn.soft { background: #e8ebe3; }
+.btn.icon { justify-content: center; gap: 0; padding: 0; }
+.btn.icon::after { display: none; }
+.card {
+  border: 1px solid rgba(53,16,24,.14);
+  border-radius: 0;
+  background: #fbfaf5;
+  padding: clamp(20px, 2vw, 30px);
+  box-shadow: none;
+}
+.card:hover { border-color: rgba(112,40,58,.38); box-shadow: 0 12px 26px rgba(32,42,34,.055); }
+.card.entity-card { border-top: 1px solid rgba(53,16,24,.14); }
+.card.entity-card:hover { border-color: rgba(112,40,58,.38); }
+.shortcut-card { border-radius: 0; background: #fbfaf5; box-shadow: none; border-left-width: 1px; }
+.shortcut-card:hover { border-left-color: var(--wine-700); transform: translateY(-2px); box-shadow: 0 10px 24px rgba(32,42,34,.06); }
+.page-head { border-radius: 0; background: transparent; box-shadow: none; }
+.list-row { border-radius: 0; box-shadow: none; }
