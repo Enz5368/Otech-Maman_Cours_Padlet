@@ -2501,3 +2501,24 @@
 .card.entity-card:hover { transform: translateY(-2px); }
 .btn[disabled] { opacity: .55; cursor: not-allowed; transform: none; }
 @media (max-width: 700px) { .main { padding: 22px 18px; } .topbar { padding: 18px; } .welcome-hero { padding: 28px 22px; } }
+
+/* A clear, locally available typeface and a more compact workspace. */
+@font-face { font-family: Cartable; src: url('word-editor/fonts/Carlito-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
+@font-face { font-family: Cartable; src: url('word-editor/fonts/Carlito-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; }
+:root { --font-display: Cartable, Calibri, sans-serif; }
+body { font-family: Cartable, Calibri, sans-serif; }
+.sidebar-brand strong { font-weight: 700; letter-spacing: -.025em; }
+.welcome-hero h2, .shortcut-card strong { font-weight: 700; letter-spacing: -.02em; }
+@media (min-width: 961px) and (max-height: 950px) {
+  .sidebar { padding: 12px 18px; }
+  .sidebar-brand { padding: 12px 16px; margin-bottom: 10px; }
+  .sidebar-brand p { margin: 4px 0 0; }
+  .nav-button { padding-block: 7px; }
+  .topbar { padding-block: 13px; }
+  .main { padding-block: 24px; }
+  .welcome-hero { padding: 24px 30px; margin-bottom: 16px; }
+  .welcome-hero h2 { font-size: clamp(30px, 3vw, 44px); }
+  .welcome-hero p:not(.eyebrow) { margin: 8px 0 14px; }
+  .shortcut-card { min-height: 120px; padding: 18px; }
+  .dashboard-shortcuts { gap: 14px; margin-bottom: 14px; }
+}
