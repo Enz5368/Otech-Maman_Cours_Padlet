@@ -2455,11 +2455,14 @@
   text-align: left;
 }
 .btn::after {
-  content: "↗";
+  content: "";
   position: static;
   flex: 0 0 auto;
   inset: auto;
-  background: none;
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  clip-path: polygon(20% 70%, 63% 27%, 32% 27%, 32% 17%, 83% 17%, 83% 68%, 73% 68%, 73% 37%, 27% 80%);
   opacity: .9;
   font-size: 15px;
   line-height: 1;
